@@ -1,0 +1,161 @@
+<main class="shell">
+  <header class="topbar">
+    <a class="wordmark" href="/" aria-label="Operations dashboard home">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <span>Signal<span class="wordmark-light"> / Ops</span></span>
+    </a>
+    <div class="topbar-meta">
+      <span class="live-dot" aria-hidden="true"></span>
+      <span>Usage review</span>
+      <span class="meta-divider" aria-hidden="true"></span>
+      <span>30-day view</span>
+    </div>
+  </header>
+
+  <section class="page-heading" aria-labelledby="page-title">
+    <div>
+      <p class="eyebrow">Operations / Service health</p>
+      <h1 id="page-title">Service usage</h1>
+      <p class="date-range">{{ dateRange }} <span aria-hidden="true">·</span> {{ dashboard?.services?.length ?? 0 }} services</p>
+    </div>
+    <label class="filter-control">
+      <span>Service</span>
+      <select [(ngModel)]="selectedService" aria-label="Filter by service">
+        <option value="all">All services</option>
+        @for (service of dashboard?.services ?? []; track service.service) {
+          <option [value]="service.service">{{ service.service }}</option>
+        }
+      </select>
+    </label>
+  </section>
+
+  @if (loading) {
+    <section class="state-panel" role="status" aria-live="polite">
+      <span class="loading-mark" aria-hidden="true"></span>
+      <div><strong>Loading service usage</strong><p>Connecting to the usage API...</p></div>
+    </section>
+  } @else if (errorMessage) {
+    <section class="state-panel error-state" role="alert">
+      <span class="state-icon" aria-hidden="true">!</span>
+      <div><strong>Data unavailable</strong><p>{{ errorMessage }}</p></div>
+      <button class="retry-button" type="button" (click)="loadUsage()">Retry</button>
+    </section>
+  } @else if (dashboard) {
+    @if (dashboard.records.length === 0) {
+      <section class="state-panel" role="status">
+        <span class="state-icon" aria-hidden="true">i</span>
+        <div><strong>No usage records</strong><p>The API returned no records for this period.</p></div>
+      </section>
+    } @else {
+      @if (dashboard.warnings.length > 0) {
+        <details class="quality-panel">
+          <summary class="quality-summary">
+            <span class="quality-icon" aria-hidden="true">!</span>
+            <div class="quality-copy">
+              <h2 id="quality-title">Data quality notes</h2>
+              <p>{{ dashboard.warnings.length }} checks flagged; source rows are preserved.</p>
+            </div>
+            <span class="quality-cue">Details</span>
+          </summary>
+          <ul>
+            @for (warning of dashboard.warnings; track warning.code) {
+              <li><span class="warning-count">{{ warning.count }}</span>{{ warning.message }}</li>
+            }
+          </ul>
+        </details>
+      }
+
+      @if (worseningServices.length > 0) {
+        <section class="trend-panel" aria-labelledby="trend-title">
+          <span class="trend-mark" aria-hidden="true">!</span>
+          <div class="trend-content">
+            <div class="trend-summary">
+              <h2 id="trend-title">Worsening service trend</h2>
+              @for (service of worseningServices; track service.service) {
+                <span class="trend-signals">
+                  <strong>{{ service.service }}</strong>
+                  p95 {{ service.trend.baseline_p95_ms | number:'1.0-0' }} → {{ service.trend.recent_p95_ms | number:'1.0-0' }} ms
+                  · errors {{ service.trend.baseline_error_rate | percent:'1.2-2' }} → {{ service.trend.recent_error_rate | percent:'1.2-2' }}
+                </span>
+              }
+            </div>
+            <p class="trend-rule">Rule: both mean p95 and combined error rate rise at least 50% across the first and last 3 valid service-days.</p>
+          </div>
+        </section>
+      }
+
+      @if (selectedMetrics; as metrics) {
+        <section class="metrics-section" aria-labelledby="overview-title">
+          <div class="section-heading">
+            <div><p class="eyebrow">At a glance</p><h2 id="overview-title">{{ selectedService === 'all' ? 'Portfolio overview' : selectedService }}</h2></div>
+            <span class="scope-label">{{ selectedService === 'all' ? 'All services' : 'Filtered service' }}</span>
+          </div>
+          <div class="metric-grid">
+            <article class="metric metric-requests">
+              <span class="metric-label">Total requests</span>
+              <strong>{{ metrics.requests | number }}</strong>
+              <span class="metric-caption">{{ metrics.record_count }} valid service-days</span>
+            </article>
+            <article class="metric metric-errors">
+              <span class="metric-label">Errors <span class="metric-unit">/ rate</span></span>
+              <strong>{{ metrics.errors | number }}</strong>
+              <span class="metric-caption">{{ metrics.error_rate === null ? 'Rate unavailable' : (metrics.error_rate | percent:'1.2-2') + ' of requests' }}</span>
+            </article>
+            <article class="metric metric-latency">
+              <span class="metric-label">Mean daily p95</span>
+              <strong>{{ metrics.avg_p95_ms === null ? '—' : (metrics.avg_p95_ms | number:'1.0-0') + ' ms' }}</strong>
+              <span class="metric-caption">{{ metrics.p95_record_count }} valid latency records</span>
+            </article>
+            <article class="metric metric-cost">
+              <span class="metric-label">Total cost</span>
+              <strong>{{ metrics.cost_usd | currency:'USD':'symbol':'1.2-2' }}</strong>
+              <span class="metric-caption">{{ metrics.cost_record_count }} valid cost records</span>
+            </article>
+          </div>
+        </section>
+      }
+
+      <section class="service-section" aria-labelledby="services-title">
+        <div class="section-heading table-heading">
+          <div><p class="eyebrow">Service breakdown</p><h2 id="services-title">Usage by service</h2></div>
+          <span class="row-count">{{ visibleServices.length }} {{ visibleServices.length === 1 ? 'service' : 'services' }}</span>
+        </div>
+        @if (visibleServices.length > 0) {
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Service</th>
+                  <th scope="col" class="numeric">Requests</th>
+                  <th scope="col" class="numeric">Errors</th>
+                  <th scope="col">Error rate</th>
+                  <th scope="col" class="numeric">Mean p95</th>
+                  <th scope="col" class="numeric">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (service of visibleServices; track service.service) {
+                  <tr>
+                    <th scope="row"><span class="service-dot" aria-hidden="true"></span>{{ service.service }} @if (service.trend.worsening) { <span class="trend-badge">Worsening</span> }</th>
+                    <td class="numeric">{{ service.requests | number }}</td>
+                    <td class="numeric">{{ service.errors | number }}</td>
+                    <td><span class="rate-value" [class.rate-high]="(service.error_rate ?? 0) >= 0.02">{{ service.error_rate === null ? '—' : (service.error_rate | percent:'1.2-2') }}</span></td>
+                    <td class="numeric">{{ service.avg_p95_ms === null ? '—' : (service.avg_p95_ms | number:'1.0-0') + ' ms' }}</td>
+                    <td class="numeric cost-value">{{ service.cost_usd | currency:'USD':'symbol':'1.2-2' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="empty-table" role="status"><strong>No service data</strong><span>There are no rollup records for this filter.</span></div>
+        }
+      </section>
+
+      <footer class="page-footer">
+        <span>Showing {{ dashboard.source_record_count }} source rows; {{ dashboard.rollup_record_count }} included in rollups.</span>
+        <span>Mean daily p95 is the arithmetic mean of valid service-day p95 values.</span>
+      </footer>
+    }
+  }
+</main>

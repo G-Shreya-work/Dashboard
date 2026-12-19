@@ -1,0 +1,13 @@
+{
+  "name": "service-usage-operations-dashboard",
+  "private": true,
+  "workspaces": ["frontend"],
+  "scripts": {
+    "dev": "concurrently --kill-others --names api,web --prefix-colors cyan,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "python -m flask --app backend.app run --debug --port 5000",
+    "dev:web": "npm run start --workspace frontend -- --host 127.0.0.1"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
